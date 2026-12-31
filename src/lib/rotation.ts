@@ -77,10 +77,22 @@ export type UpstreamOutcome =
   | { kind: "unhealthy"; until: number }
   | { kind: "client_error" }; // 4xx that rotation cannot fix (bad model, etc.)
 
-export function classifyUpstream(status: number, now: number): UpstreamOutcome {
+const AUTH_ERROR_RE = /api[ _-]?key|unregistered|authentication|invalid[ _-]?key/i;
+
+/**
+ * @param errorMessage upstream error text — some providers signal a bad key
+ *   with a 400 whose message names the API key (e.g. Google returns 400
+ *   "Please pass a valid API key"), and those must rotate, not surface.
+ */
+export function classifyUpstream(
+  status: number,
+  now: number,
+  errorMessage?: string,
+): UpstreamOutcome {
   if (status >= 200 && status < 300) return { kind: "ok" };
   if (status === 429) return { kind: "quota_exceeded" };
-  if (status === 401 || status === 403 || status >= 500) {
+  const authish400 = status === 400 && errorMessage !== undefined && AUTH_ERROR_RE.test(errorMessage);
+  if (status === 401 || status === 403 || status >= 500 || authish400) {
     // Bad key or upstream trouble: same treatment, 60s health backoff.
     return { kind: "unhealthy", until: now + 60_000 };
   }

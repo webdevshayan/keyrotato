@@ -111,7 +111,7 @@ export async function handleChatCompletion(
 
     const result = await callProvider(candidate.provider, apiKey, body, opts.fetchImpl);
     const latency = nowMs() - startedAt;
-    const outcome = classifyUpstream(result.status, nowMs());
+    const outcome = classifyUpstream(result.status, nowMs(), result.errorMessage);
 
     attempts.push({
       keyId: candidate.id,

@@ -69,5 +69,12 @@ describe("rotation", () => {
     expect(classifyUpstream(403, NOW)).toEqual({ kind: "unhealthy", until: NOW + 60_000 });
     expect(classifyUpstream(400, NOW)).toEqual({ kind: "client_error" });
     expect(classifyUpstream(404, NOW)).toEqual({ kind: "client_error" });
+    // Providers that signal a bad key with a 400 message must rotate:
+    expect(
+      classifyUpstream(400, NOW, "Please pass a valid API key"),
+    ).toEqual({ kind: "unhealthy", until: NOW + 60_000 });
+    expect(classifyUpstream(400, NOW, "malformed messages payload")).toEqual({
+      kind: "client_error",
+    });
   });
 });
