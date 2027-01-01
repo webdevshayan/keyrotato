@@ -26,6 +26,7 @@ export interface EngineKeyRow extends KeyCandidate {
 }
 
 export interface EngineDb {
+  claimUsage(keyId: string): Promise<boolean>;
   listKeys(provider: string): Promise<EngineKeyRow[]>;
   /** Persist an outcome for one key. */
   markKey(
@@ -217,10 +218,6 @@ export async function handleChatCompletion(
   };
 }
 
-async function isExhaustedAfterUse(candidate: EngineKeyRow): Promise<boolean> {
-  const now = nowMs();
-  return isExhausted({ ...candidate, usedToday: candidate.usedToday + 1 }, now);
-}
 
 /**
  * Provider inference: the caller asks for a provider by model prefix
