@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   ADMIN_COOKIE,
-  adminSessionToken,
   clientIp,
   constantTimeEqual,
   cookieSecure,
   expectedPassword,
+  mintAdminSession,
   rateLimit,
 } from "@/lib/auth";
 
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(ADMIN_COOKIE, adminSessionToken(password), {
+  res.cookies.set(ADMIN_COOKIE, mintAdminSession(password), {
     httpOnly: true,
     secure: cookieSecure(req),
     sameSite: "lax",
