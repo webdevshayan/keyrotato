@@ -37,6 +37,7 @@ function makeDb(keys: FakeKey[]): { db: EngineDb; patches: Record<string, Record
   const patches: Record<string, Record<string, unknown>[]> = {};
   const logs: unknown[] = [];
   const db: EngineDb = {
+    async claimUsage(): Promise<boolean> { return true; },
     async listKeys(provider) {
       return [...rows.values()].filter((r) => r.provider === provider);
     },

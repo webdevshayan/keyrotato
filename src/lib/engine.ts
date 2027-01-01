@@ -133,12 +133,17 @@ export async function handleChatCompletion(
 
     switch (outcome.kind) {
       case "ok": {
-        const fresh = await isExhaustedAfterUse(candidate);
-        await db.markKey(candidate.id, {
-          lastUsedAt: nowMs(),
-          usedToday: candidate.usedToday + 1,
-          ...(fresh ? { status: "quota_exceeded", resetAt: candidate.resetAt } : {}),
-        });
+        // Claim the usage atomically: a plain read-then-write overshoots the
+        // daily quota under concurrent requests. If we lose the race (another
+        // request consumed the last slot), flip the key to exhausted.
+        const claimed = await db.claimUsage(candidate.id);
+        if (!claimed) {
+          await db.markKey(candidate.id, {
+            status: "quota_exceeded",
+            resetAt: candidate.resetAt,
+            lastUsedAt: nowMs(),
+          });
+        }
         return {
           status: 200,
           body: {

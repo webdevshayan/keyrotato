@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { providerKeys, requestLog } from "@/db/schema";
 import type { EngineDb, EngineKeyRow } from "./engine";
@@ -11,6 +11,17 @@ export function makeEngineDb(): EngineDb {
   const db = getDb();
 
   return {
+    async claimUsage(keyId: string): Promise<boolean> {
+      // Atomic conditional increment: 0 rows means used_today already equals
+      // quota_per_day, i.e. another concurrent request exhausted the key.
+      const res = await db.run(sql`
+        UPDATE provider_keys
+        SET used_today = used_today + 1, last_used_at = ${Date.now()}
+        WHERE id = ${keyId} AND used_today < quota_per_day
+      `);
+      return (res.rowsAffected ?? 0) > 0;
+    },
+
     async listKeys(provider: string): Promise<EngineKeyRow[]> {
       const rows = await db
         .select()
