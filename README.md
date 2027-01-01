@@ -41,8 +41,8 @@ read, plus `POST /api/cron/reset-quotas` guarded by `CRON_SECRET`).
 
 ## Admin console
 
-`/admin` — unlock with `ADMIN_PASSWORD` (HttpOnly HMAC cookie; login is
-rate-limited). Add/remove keys, see `used_today / quota_per_day`, status
+`/admin` — unlock with `ADMIN_PASSWORD` (HttpOnly signed session cookie,
+fresh nonce per login, 12h expiry; login is rate-limited). Add/remove keys, see `used_today / quota_per_day`, status
 (active / quota_exceeded / unhealthy), and last-used. Key plaintexts are typed
 once, encrypted server-side, and never returned by any endpoint.
 
@@ -50,7 +50,7 @@ once, encrypted server-side, and never returned by any endpoint.
 
 | Route | Auth | Purpose |
 | --- | --- | --- |
-| `POST /v1/chat/completions` | none (public gateway) | Unified chat completion |
+| `POST /v1/chat/completions` | `Bearer GATEWAY_API_KEY` (public mode only via `PUBLIC_GATEWAY=1`) | Unified chat completion |
 | `POST /api/admin/login` / `DELETE` | — | Session cookie in/out |
 | `GET/POST/DELETE /api/admin/keys` | admin cookie | Manage keys |
 | `POST /api/cron/reset-quotas` | `Bearer CRON_SECRET` | Daily reset |
@@ -63,6 +63,8 @@ once, encrypted server-side, and never returned by any endpoint.
 | `DATABASE_URL` | Turso/libsql URL with embedded auth token |
 | `ENCRYPTION_KEY` | 32-byte base64 AES key (`openssl rand -base64 32`) |
 | `ADMIN_PASSWORD` | Admin console password |
+| `GATEWAY_API_KEY` | Bearer key callers must send to `/v1/chat/completions`; unset = endpoint fails closed (503) unless `PUBLIC_GATEWAY=1` |
+| `PUBLIC_GATEWAY` | Set to `1` to explicitly allow unauthenticated gateway traffic (zero-config demo mode) |
 | `CRON_SECRET` | Bearer guard for the reset cron |
 
 ## Data model

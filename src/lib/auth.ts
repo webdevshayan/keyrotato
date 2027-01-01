@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 /**
@@ -73,3 +73,67 @@ export function isAdminRequest(req: NextRequest): boolean {
   return isValidAdminSession(req.cookies.get(ADMIN_COOKIE)?.value, password);
 }
 
+/**
+ * Gateway auth for POST /v1/chat/completions. Default: fail closed (503) when
+ * GATEWAY_API_KEY is unset and PUBLIC_GATEWAY=1 has not opted this deployment
+ * into the documented public mode. When a key is configured, callers must send
+ * `Authorization: Bearer <GATEWAY_API_KEY>`. The SHA-256 digests of both sides
+ * are compared, so neither key length nor prefix timing leaks.
+ */
+function sha256Hex(input: string): string {
+  return createHash("sha256").update(input).digest("hex");
+}
+
+export function gatewayKeyConfigured(): boolean {
+  const k = process.env.GATEWAY_API_KEY;
+  return typeof k === "string" && k.length > 0;
+}
+
+export function publicGatewayOptIn(): boolean {
+  return process.env.PUBLIC_GATEWAY === "1";
+}
+
+export function isValidGatewayKey(given: string | null): boolean {
+  const expected = process.env.GATEWAY_API_KEY;
+  if (!expected || !given) return false;
+  return constantTimeEqual(sha256Hex(given), sha256Hex(expected));
+}
+
+export function bearerToken(req: NextRequest): string | null {
+  const auth = req.headers.get("authorization") ?? "";
+  return auth.startsWith("Bearer ") ? auth.slice(7).trim() || null : null;
+}
+
+/** Cookie flags: Secure only on https (so localhost http dev works). */
+export function cookieSecure(req: NextRequest): boolean {
+  const proto = req.headers.get("x-forwarded-proto");
+  return proto === "https";
+}
+
+/**
+ * In-memory sliding-window rate limiter for admin endpoints. Per-instance
+ * (documented): the point is to blunt credential stuffing, not to be a
+ * global quota — Turso-side accounting would add latency to every login.
+ */
+const buckets = new Map<string, number[]>();
+
+export function rateLimit(key: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const arr = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (arr.length >= limit) {
+    buckets.set(key, arr);
+    return false;
+  }
+  arr.push(now);
+  buckets.set(key, arr);
+  if (buckets.size > 10_000) buckets.clear(); // bound memory
+  return true;
+}
+
+export function clientIp(req: NextRequest): string {
+  return (
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    req.headers.get("x-real-ip") ??
+    "unknown"
+  );
+}

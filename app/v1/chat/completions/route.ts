@@ -3,6 +3,7 @@ import { makeEngineDb } from "@/lib/engine-db";
 import { handleChatCompletion } from "@/lib/engine";
 import type { ChatCompletionRequest } from "@/lib/adapters";
 import { isProvider } from "@/lib/rotation";
+import { bearerToken, gatewayKeyConfigured, isValidGatewayKey, publicGatewayOptIn } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,8 +12,33 @@ export const runtime = "nodejs";
  * POST /v1/chat/completions — the unified OpenAI-compatible gateway.
  * Provider inferred from the model, or forced via x-kr-provider.
  * Streaming is not supported in v0 (documented scope cut).
+ *
+ * Auth: callers must send `Authorization: Bearer <GATEWAY_API_KEY>`. When the
+ * variable is unset the endpoint fails closed (503) unless PUBLIC_GATEWAY=1
+ * has explicitly opted this deployment into the unauthenticated public mode.
  */
 export async function POST(req: NextRequest) {
+  if (!isValidGatewayKey(bearerToken(req))) {
+    if (gatewayKeyConfigured()) {
+      return NextResponse.json(
+        { error: { message: "invalid or missing gateway key", type: "invalid_request_error" } },
+        { status: 401 },
+      );
+    }
+    if (!publicGatewayOptIn()) {
+      return NextResponse.json(
+        {
+          error: {
+            message:
+              "gateway auth is not configured: set GATEWAY_API_KEY (clients then send Authorization: Bearer <key>), or PUBLIC_GATEWAY=1 to opt into the unauthenticated public mode",
+            type: "gateway_error",
+          },
+        },
+        { status: 503 },
+      );
+    }
+  }
+
   let body: ChatCompletionRequest;
   try {
     body = await req.json();
