@@ -19,7 +19,7 @@ interface FakeKey {
 }
 
 /** In-memory fake of the engine DB surface, recording every patch. */
-function makeDb(keys: FakeKey[]): { db: EngineDb; patches: Record<string, Record<string, unknown>[]>; logs: unknown[] } {
+function makeDb(keys: FakeKey[]): { db: EngineDb; patches: Record<string, Record<string, unknown>[]>; logs: unknown[]; claims: string[] } {
   const rows: Map<string, EngineKeyRow> = new Map();
   for (const k of keys) {
     rows.set(k.id, {
@@ -36,8 +36,12 @@ function makeDb(keys: FakeKey[]): { db: EngineDb; patches: Record<string, Record
   }
   const patches: Record<string, Record<string, unknown>[]> = {};
   const logs: unknown[] = [];
+  const claims: string[] = [];
   const db: EngineDb = {
-    async claimUsage(): Promise<boolean> { return true; },
+    async claimUsage(keyId: string) {
+      claims.push(keyId);
+      return true;
+    },
     async listKeys(provider) {
       return [...rows.values()].filter((r) => r.provider === provider);
     },
@@ -50,7 +54,7 @@ function makeDb(keys: FakeKey[]): { db: EngineDb; patches: Record<string, Record
       logs.push(entry);
     },
   };
-  return { db, patches, logs };
+  return { db, patches, logs, claims };
 }
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -87,7 +91,7 @@ describe("rotation engine", () => {
   });
 
   it("429 marks quota-exceeded for the day and falls back to the next key", async () => {
-    const { db, patches } = makeDb([
+    const { db, patches, claims } = makeDb([
       { id: "first", provider: "gemini", plain: "key-1" },
       { id: "second", provider: "gemini", plain: "key-2" },
     ]);
@@ -103,12 +107,12 @@ describe("rotation engine", () => {
     const p = patches["first"].at(-1)!;
     expect(p.status).toBe("quota_exceeded");
     expect(p.usedToday).toBe(10);
-    // second: marked used
-    expect(patches["second"].at(-1)!.usedToday).toBe(1);
+    // second: usage claimed atomically (no read-then-write patch)
+    expect(claims).toContain("second");
   });
 
   it("5xx marks the key unhealthy for 60s and retries on the next key", async () => {
-    const { db, patches } = makeDb([
+    const { db, patches, claims } = makeDb([
       { id: "flaky", provider: "openai", plain: "key-1" },
       { id: "solid", provider: "openai", plain: "key-2" },
     ]);
@@ -120,7 +124,7 @@ describe("rotation engine", () => {
     expect(res.status).toBe(200);
     const p = patches["flaky"].at(-1)!;
     expect((p.unhealthyUntil as number) - Date.now()).toBeGreaterThan(55_000);
-    expect(patches["solid"].at(-1)!.lastUsedAt).toBeDefined();
+    expect(claims).toContain("solid");
   });
 
   it("401 marks the key unhealthy instead of returning its error", async () => {
