@@ -1,0 +1,19 @@
+# KeyRotato
+
+KeyRotato is one OpenAI-compatible endpoint in front of many provider API
+keys. Keys are encrypted at rest (AES-256-GCM), rotated round-robin, skipped
+while unhealthy, and marked quota-exhausted for the day on an upstream 429,
+with automatic fallback to the next key. Every attempt is logged to
+request_log with no key material ever. The provider is inferred from the
+model name (claude/anthropic, gemini/google, else OpenAI-compatible) or
+forced with the x-kr-provider header. Responses keep the OpenAI
+chat.completion shape plus provider and attempt-count metadata; errors are
+OpenAI-shaped.
+
+Live site: https://keyrotato.vercel.app
+
+## Key links
+
+- Landing page: https://keyrotato.vercel.app/
+- Gateway endpoint: POST https://keyrotato.vercel.app/v1/chat/completions
+- Source: https://github.com/webdevshayan/keyrotato
